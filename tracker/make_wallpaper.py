@@ -1,76 +1,29 @@
-"""MBRDI Prep dot wallpaper. Usage: python3 make_wallpaper.py status.json YYYY-MM-DD out.png [W H]
-status.json: {"2026-12-05": 0..3, ...}  (number of ticked blocks per day)"""
+"""Usage: python3 make_wallpaper.py status.json YYYY-MM-DD out.png [W H]"""
 import sys, json, datetime as dt
-from PIL import Image, ImageDraw, ImageFont
-import os
-def _font_path(w):
-    p=f"/usr/share/fonts/opentype/inter/Inter-{w}.otf"
-    return p if os.path.exists(p) else ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if w=="SemiBold" else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
-
-status = json.load(open(sys.argv[1]))
-today = dt.date.fromisoformat(sys.argv[2])
-out = sys.argv[3]
-W, H = (int(sys.argv[4]), int(sys.argv[5])) if len(sys.argv) > 5 else (1080, 2400)
-S = 4  # supersample for smooth circles
-img = Image.new("RGB", (W*S, H*S), "#0b0d10")
-d = ImageDraw.Draw(img)
-
-def font(size, weight="Medium"):
-    return ImageFont.truetype(_font_path(weight), size*S)
-
-GREEN, RED, GREY, TEXT, MUTED = "#34c759", "#ff453a", "#2a2f36", "#e8eaed", "#7a828c"
-start, end = dt.date(2026, 12, 5), dt.date(2027, 3, 30)
-days = [start + dt.timedelta(i) for i in range((end - start).days + 1)]
-
-# grid geometry (scaled to width; designed for 1080x2400)
-k = W / 1080
-tall = H / W > 2
-nrows = 18
-gap = (76 if tall else 66) * k; r = (20 if tall else 18) * k
-cols = 7; grid_w = gap * (cols - 1)
-x0 = (W - grid_w) / 2 + 20 * k
-y_title = H * (0.25 if tall else 0.215)
-y0 = y_title + 170 * k
-
-def cx(c): return (x0 + c * gap) * S
-def cy(row): return (y0 + row * gap) * S
-
-# title + weekday header
-d.text((W/2*S, y_title*S), "MBRDI PREP", font=font(int(40*k), "SemiBold"), fill=TEXT, anchor="mm")
-d.text((W/2*S, (y_title+52*k)*S), "5 DEC  →  30 MAR", font=font(int(24*k)), fill=MUTED, anchor="mm")
+from PIL import Image, ImageDraw
+from common import *
+status = json.load(open(sys.argv[1])); today = dt.date.fromisoformat(sys.argv[2]); out = sys.argv[3]
+W, H = (int(sys.argv[4]), int(sys.argv[5])) if len(sys.argv) > 5 else (1440, 3120)
+S = 3; k = W / 1080
+img = Image.new("RGBA", (W*S, H*S), (11,13,16,255)); d = ImageDraw.Draw(img)
+gap, r = 76*k, 21*k
+x0 = (W - gap*6) / 2; y0 = H*0.30
+X = lambda c: (x0 + c*gap)*S; Y = lambda row: (y0 + row*gap)*S
 for c, ch in enumerate("MTWTFSS"):
-    d.text((cx(c), (y0 - 62*k)*S), ch, font=font(int(22*k)), fill=MUTED, anchor="mm")
-
-done = missed = 0
-for day in days:
-    # row 0 = opening weekend (Sat/Sun), then Mon–Sun weeks
-    row = 0 if day < dt.date(2026, 12, 7) else 1 + (day - dt.date(2026, 12, 7)).days // 7
-    col = day.weekday()
-    ticks = status.get(day.isoformat(), 0)
-    x, y, rr = cx(col), cy(row), r * S
-    if ticks >= 3:
-        fill = GREEN; done += 1
-    elif day < today:
-        fill = RED; missed += 1
-    else:
-        fill = GREY
+    d.text((X(c), Y(0) - 64*k*S), ch, font=font(22*k*S), fill=(122,130,140,255), anchor="mm")
+for day in DAYS:
+    x, y, rr = X(day.weekday()), Y(week_col(day)), r*S
+    st = state(day, status, today)
+    fill = {"done": GREEN, "missed": RED}.get(st, (42,47,54,255))
     d.ellipse((x-rr, y-rr, x+rr, y+rr), fill=fill)
-    if day == today and ticks < 3:
-        ring = rr + 7*k*S
-        d.ellipse((x-ring, y-ring, x+ring, y+ring), outline=TEXT, width=int(4*k*S))
-    if col == 0:
-        d.text(((x0 - 74*k)*S, y), f"W{row}", font=font(int(20*k)), fill=MUTED, anchor="mm")
-d.text(((x0 - 78*k)*S, cy(0)), "W1", font=font(int(20*k)), fill=MUTED, anchor="mm") if False else None
-
-total = len(days)
-left = max(0, (end - max(today, start)).days + (1 if today <= end else 0))
-y_stats = cy(nrows) / S + 30 * k
-pct = round(100 * done / total)
-d.text((W/2*S, y_stats*S), f"{done} / {total} days   ·   {pct}%", font=font(int(34*k), "SemiBold"), fill=TEXT, anchor="mm")
-n = (start - today).days
-sub = "starts tomorrow" if n == 1 else f"starts in {n} days" if today < start else f"{missed} missed   ·   {left} to go"
-d.text((W/2*S, (y_stats+52*k)*S), sub, font=font(int(24*k)), fill=MUTED, anchor="mm")
-
-img = img.resize((W, H), Image.LANCZOS)
-img.save(out)
-print(out, done, missed)
+    if st == "today":
+        q = rr + 7*k*S; d.ellipse((x-q, y-q, x+q, y+q), outline=(232,234,237,255), width=int(4*k*S))
+        d.text((x, y), "?", font=font(26*k*S, "SemiBold"), fill=(232,234,237,255), anchor="mm")
+done, missed = stats(status, today)
+ys = Y(week_col(DAYS[-1])) + 120*k*S
+d.text((W/2*S, ys), f"{done} / {len(DAYS)}   ·   {round(100*done/len(DAYS))}%", font=font(34*k*S, "SemiBold"), fill=(232,234,237,255), anchor="mm")
+if START <= today <= END:
+    t = status.get(today.isoformat(), 0)
+    line = "today: done ✓" if t >= 3 else f"today: done?   {t}/3 ticked"
+    d.text((W/2*S, ys + 56*k*S), line, font=font(24*k*S), fill=(122,130,140,255), anchor="mm")
+img.convert("RGB").resize((W, H), Image.LANCZOS).save(out); print(out, done, missed)
