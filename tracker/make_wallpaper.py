@@ -2,6 +2,10 @@
 status.json: {"2026-12-05": 0..3, ...}  (number of ticked blocks per day)"""
 import sys, json, datetime as dt
 from PIL import Image, ImageDraw, ImageFont
+import os
+def _font_path(w):
+    p=f"/usr/share/fonts/opentype/inter/Inter-{w}.otf"
+    return p if os.path.exists(p) else ("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf" if w=="SemiBold" else "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf")
 
 status = json.load(open(sys.argv[1]))
 today = dt.date.fromisoformat(sys.argv[2])
@@ -12,7 +16,7 @@ img = Image.new("RGB", (W*S, H*S), "#0b0d10")
 d = ImageDraw.Draw(img)
 
 def font(size, weight="Medium"):
-    return ImageFont.truetype(f"/usr/share/fonts/opentype/inter/Inter-{weight}.otf", size*S)
+    return ImageFont.truetype(_font_path(weight), size*S)
 
 GREEN, RED, GREY, TEXT, MUTED = "#34c759", "#ff453a", "#2a2f36", "#e8eaed", "#7a828c"
 start, end = dt.date(2026, 12, 5), dt.date(2027, 3, 30)
